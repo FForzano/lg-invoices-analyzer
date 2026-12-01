@@ -49,6 +49,11 @@ export default function Landing() {
             {demo ? (
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
                 <Link to="/simulazione" className={`${PRIMARY_BUTTON} min-h-[3.5rem] gap-3 !rounded-full px-8 text-xl shadow-lift`}><Upload className="h-6 w-6" aria-hidden />Carica la tua ultima bolletta</Link>
+                {registrationOpen && (
+                  <Link to="/registrati" className={`${SOFT_BUTTON} min-h-[3.5rem] !rounded-full px-8 text-xl`}>
+                    Registrati
+                  </Link>
+                )}
                 <Link to="/accedi" className={`inline-flex min-h-[44px] items-center gap-1.5 rounded font-bold text-accent no-underline hover:underline ${FOCUS_RING}`}>Ho già un account<ArrowRight className="h-4 w-4" aria-hidden /></Link>
               </div>
             ) : (
@@ -57,7 +62,12 @@ export default function Landing() {
                 {registrationOpen && <Link to="/registrati" className={`${SOFT_BUTTON} min-h-[3.5rem] !rounded-full px-8 text-xl`}>Registrati</Link>}
               </div>
             )}
-            {demo && <p className="mt-4 flex items-center gap-2 text-sm text-muted"><Lock className="h-4 w-4 flex-none" aria-hidden />Gratis, senza registrazione. Il PDF viene letto e subito scartato: non lo salviamo.</p>}
+            {demo && (
+              <p className="mt-4 flex items-center gap-2 text-sm text-muted">
+                <Lock className="h-4 w-4 flex-none" aria-hidden />
+                La prova è gratis, senza registrazione. Il PDF viene letto e subito scartato: non lo salviamo.
+              </p>
+            )}
           </div>
           <Reveal className="flex justify-center lg:justify-end"><MockVerdict /></Reveal>
         </section>
@@ -91,6 +101,16 @@ export default function Landing() {
                 <h2 className="m-0 text-3xl font-extrabold tracking-tight md:text-4xl">Provalo con la tua ultima bolletta</h2>
                 <p className="mx-auto mb-6 mt-2 max-w-[48ch] text-lg opacity-90">Ci vogliono pochi secondi, senza registrarti.</p>
                 <Link to="/simulazione" className={`inline-flex min-h-[3.5rem] items-center gap-3 rounded-full bg-surface px-8 text-xl font-bold text-accent-deep no-underline shadow-lift hover:bg-accent-soft ${FOCUS_RING} focus-visible:ring-offset-accent`}><Upload className="h-6 w-6" aria-hidden />Carica la tua ultima bolletta</Link>
+                {registrationOpen && (
+                  <p className="mb-0 mt-5">
+                    Preferisci iniziare con un account?{' '}
+                    <Link to="/registrati"
+                      className={`rounded font-bold text-on-accent underline underline-offset-4
+                        ${FOCUS_RING} focus-visible:ring-offset-accent`}>
+                      Registrati subito
+                    </Link>
+                  </p>
+                )}
               </div>
             </Reveal>
           </section>

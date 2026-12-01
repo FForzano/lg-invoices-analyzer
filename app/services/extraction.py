@@ -1,6 +1,7 @@
 """Estrazione dei campi di una bolletta PDF.
 
-1. Parser a regole (`bill_parser`): gratuito e locale, usato sempre per primo.
+1. Regole locali e gratuite, sempre per prime: i layout (`layouts`). Un layout con sezioni divide i PDF con più
+   forniture; uno «esclusivo» descrive tutta la bolletta e fa saltare quelli di riserva.
 2. Solo se i campi essenziali mancano, ripiego su un LLM: il testo della bolletta
    (dati personali) viene inviato all'API Anthropic e quindi esce dal NAS.
 Senza ANTHROPIC_API_KEY il ripiego non c'è e si completa il modulo a mano."""
@@ -14,10 +15,13 @@ import typing
 from pypdf import PdfReader
 
 from ..models import SYSTEM_FIELDS, Bill
-from .bill_parser import REQUIRED, parse_bill_text
+from .layout_offer import OfferTerms
+from .layout_offer import offer_terms as layout_offer_terms
 from .layouts import Layout, apply_layouts, builtin_layouts
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
+# senza questi serve il modulo (o l'LLM)
+REQUIRED = ("commodity", "period_start", "period_end", "consumption", "total_eur")
 
 FIELD_HELP = {
     "commodity": "'power' per luce, 'gas' per gas",
@@ -70,6 +74,45 @@ def pdf_text(source: str | bytes) -> str:
     return "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(source) if isinstance(source, bytes) else source).pages)
 
 
+def split_services(text: str, layouts: list[Layout] = ()) -> list[str]:
+    """Un testo per fornitura: più di uno quando un layout riconosce che il PDF contiene sia luce sia gas."""
+    layout = next((x for x in [*builtin_layouts(), *layouts] if x.sections and x.matches(text)), None)
+    return layout.split(text) if layout else [text]
+
+
+def read_fields(text: str, layouts: list[Layout] = ()) -> tuple[dict, list[str]]:
+    """Lettura a regole, senza LLM: (campi, nomi dei layout usati, esclusi quelli di riserva). Con più forniture legge
+    la prima (dividerle prima con `split_services`)."""
+    known = [*builtin_layouts(), *layouts]
+    section = split_services(text, layouts)[0]
+    if any(x.exclusive and x.matches(section) for x in known):
+        known = [x for x in known if not x.fallback]
+    fields, used = apply_layouts(section, {}, known)
+    _derive(fields)
+    return fields, [name for name in used if name not in {x.name for x in known if x.fallback}]
+
+
+def _derive(fields: dict) -> None:
+    """Campi che si calcolano da altri, per qualsiasi fornitore."""
+    if "mc" not in fields and fields.get("coeff_c") and "consumption" in fields:
+        fields["mc"] = round(fields["consumption"] / fields["coeff_c"], 2)
+    annual = [fields.get(f"annual_f{n}") for n in (1, 2, 3)]
+    if "annual_consumption" not in fields and None not in annual:
+        fields["annual_consumption"] = round(sum(annual), 2)
+
+
+def offer_terms(text: str, commodity: str, layouts: list[Layout] = ()) -> OfferTerms | None:
+    """Offerta attuale stampata in bolletta, dal primo layout che sa ricavarla. None se non si riconosce."""
+    layout = next((x for x in [*builtin_layouts(), *layouts] if x.offer and x.matches(text)), None)
+    if layout is None:
+        return None
+    for section in layout.split(text):
+        fields, _ = read_fields(section, layouts)
+        if not layout.sections or fields.get("commodity") == commodity:
+            return layout_offer_terms(layout, section, commodity, fields.get("supplier"))
+    return None
+
+
 def tool_schema() -> dict:
     hints = typing.get_type_hints(Bill)
     props = {}
@@ -94,12 +137,9 @@ def extract_bill(path: str | bytes, client=None, layouts: list[Layout] = (), all
 def extract_text(text: str, client=None, layouts: list[Layout] = (), allow_llm: bool = True) -> tuple[dict, str]:
     if not text:
         raise NoTextError("Il PDF è un'immagine, senza testo da leggere. Scarica dal sito o dall'area clienti del fornitore la bolletta in PDF digitale (non una scansione o una foto)")
-    parsed = parse_bill_text(text)
-    if parsed.complete:
-        return parsed.fields, "regole"
-    fields, used = apply_layouts(text, parsed.fields, [*builtin_layouts(), *layouts])
+    fields, used = read_fields(text, layouts)
     if all(f in fields for f in REQUIRED):
-        return fields, f"layout «{', '.join(used)}»"
+        return fields, f"layout «{', '.join(used)}»" if used else "regole"
     missing = [f for f in REQUIRED if f not in fields]
     if client is None and not (allow_llm and available()):  # allow_llm=False: la simulazione pubblica non spende mai la chiave dell'amministratore
         raise ExtractionError(f"lettura automatica incompleta (mancano: {', '.join(missing)})", fields)

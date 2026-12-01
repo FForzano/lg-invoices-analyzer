@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "name": "Etichette standard",
+  "signature": "",
+  "fallback": true,
+  "all_or_none": [["annual_f1", "annual_f2", "annual_f3"]],
+  "rules": [
+    {"field": "supplier", "kind": "text", "pattern": "\\A\\s*([^\\n]+)", "title": true},
+    {"field": "commodity", "kind": "keyword", "pattern": "Fornitura:\\s*ENERGIA ELETTRICA", "value": "power"},
+    {"field": "commodity", "kind": "keyword", "pattern": "Fornitura:\\s*GAS", "value": "gas"},
+    {"field": "period_start", "kind": "date", "pattern": "Periodo fatturato\\s+(\\d{1,2})\\s*-\\s*\\d{1,2}\\s+([a-z]+)\\s+(\\d{4})"},
+    {"field": "period_end", "kind": "date", "pattern": "Periodo fatturato\\s+\\d{1,2}\\s*-\\s*(\\d{1,2})\\s+([a-z]+)\\s+(\\d{4})"},
+    {"field": "period_start", "kind": "date", "pattern": "Periodo fatturato\\s+dal\\s+(\\d{2})/(\\d{2})/(\\d{4})\\s+al"},
+    {"field": "period_end", "kind": "date", "pattern": "Periodo fatturato\\s+dal\\s+\\d{2}/\\d{2}/\\d{4}\\s+al\\s+(\\d{2})/(\\d{2})/(\\d{4})"},
+    {"field": "consumption", "kind": "number", "pattern": "Consumo totale fatturato\\s*\\[(?:kWh|Smc)\\]\\s*{num}"},
+    {"field": "total_eur", "kind": "number", "pattern": "Totale da pagare\\s+{num}"},
+    {"field": "total_eur", "kind": "number", "pattern": "TOTALE DA PAGARE\\s*{num}\\s*€"},
+    {"field": "reading_type", "kind": "keyword", "pattern": "\\A(?:(?!Consumi stimati)[\\s\\S])*?Consumi effettivi", "value": "effettiva"},
+    {"field": "reading_type", "kind": "keyword", "pattern": "Consumi stimati", "value": "stimata"},
+    {"field": "annual_spend", "kind": "number", "pattern": "€\\s*{num}\\s*Spesa annua sostenuta"},
+    {"field": "social_bonus_expires_on", "kind": "date", "pattern": "Data di scadenza del bonus sociale\\s+(\\d{2})/(\\d{2})/(\\d{4})"},
+    {"field": "power_kw", "kind": "number", "pattern": "{num}\\s*kW\\s*Potenza Impegnata", "only": "power"},
+    {"field": "annual_f1", "kind": "number", "only": "power", "pattern": "Consumo annuo aggiornato\\s+F1:\\s*{num}"},
+    {"field": "annual_f2", "kind": "number", "only": "power", "pattern": "Consumo annuo aggiornato\\s+F1:\\s*[\\d.,]+\\s*(?:kWh)?\\s*F2:\\s*{num}"},
+    {"field": "annual_f3", "kind": "number", "only": "power", "pattern": "Consumo annuo aggiornato\\s+F1:\\s*[\\d.,]+\\s*(?:kWh)?\\s*F2:\\s*[\\d.,]+\\s*(?:kWh)?\\s*F3:\\s*{num}"},
+    {"field": "max_power_kw", "kind": "number", "only": "power", "pattern": "Livello massimo mensile di potenza prelevata:\\s*{num}\\s*\\[kW\\]"},
+    {"field": "annual_consumption", "kind": "number", "only": "gas", "pattern": "Consumo annuo aggiornato\\s+{num}\\s*Smc"},
+    {"field": "coeff_c", "kind": "number", "only": "gas", "pattern": "(\\d,\\d{6})\\s*Coefficiente C"}
+  ]
+}

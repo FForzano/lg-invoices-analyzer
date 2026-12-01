@@ -7,7 +7,6 @@ from flask import Response, jsonify, request, send_file
 
 from .. import db
 from ..services import extraction, layouts
-from ..services.bill_parser import REQUIRED
 from . import ApiError, bp, dump, msg, storage
 from .bills import prefill
 
@@ -38,14 +37,14 @@ def list_layouts():
 
 def _teach_info(name: str, text: str, samples=None, errors=None) -> dict:
     try:
-        found, _ = layouts.apply_layouts(text, extraction.parse_bill_text(text).fields, db.list_layouts())
+        found, _ = extraction.read_fields(text, db.list_layouts())
     except Exception:  # la pagina serve proprio quando la lettura non funziona
         found = {}
     first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
     kinds = layouts.teachable_fields()
     return {
         "pdf": name, "text": text, "kinds": kinds, "found": found, "samples": samples or {}, "errors": errors or {},
-        "help": {**extraction.FIELD_HELP, **FIELD_LABEL}, "required": list(REQUIRED),
+        "help": {**extraction.FIELD_HELP, **FIELD_LABEL}, "required": list(extraction.REQUIRED),
         "choices": {f: list(layouts.choices(f)) for f, k in kinds.items() if k == "keyword"},
         "labels": CHOICE_LABEL, "supplier": (samples or {}).get("_signature") or first_line.title(),
     }

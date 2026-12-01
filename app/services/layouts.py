@@ -1,15 +1,17 @@
 """Layout di lettura delle bollette come dati: regole «etichetta → valore».
 
-Tre livelli, dal più preciso al più generico (vedi `extraction.extract_bill`):
-1. `bill_parser`: regole scritte a mano per i layout noti (celle incollate, controlli incrociati).
-2. Layout *forniti con l'app*: file JSON in `app/layouts/` (stesso formato di quelli esportati dall'utente).
-3. Layout *insegnati dall'utente* (tabella `bill_layouts`).
+Tutta la lettura a regole (gratuita e locale) è descritta da layout, applicati in quest'ordine:
+1. layout *forniti con l'app*, uno per fornitore: file JSON in `app/layouts/` (stesso formato di quelli esportati);
+2. layout *di riserva* (`fallback`), le etichette comuni a molte bollette, provati su qualsiasi fornitore;
+3. layout *insegnati dall'utente* (tabella `bill_layouts`).
+Nel codice non ci sono regole legate a un fornitore.
 
 Una regola dice solo dove cercare: un testo-etichetta e se il valore lo segue o lo precede. Non contiene mai
 valori della bolletta, per questo si può condividere (`report`) per farla diventare un layout fornito.
 Formato JSON:  {"version": 1, "name": "...", "signature": "testo che identifica il fornitore", "rules": [...]}
 Regola:        {"field": "total_eur", "kind": "number", "anchor": "Totale da pagare", "side": "before", "index": 0}
-               {"field": "commodity", "kind": "keyword", "anchor": "ENERGIA ELETTRICA", "value": "power"}"""
+               {"field": "commodity", "kind": "keyword", "anchor": "ENERGIA ELETTRICA", "value": "power"}
+Le opzioni avanzate (`sections`, `exclusive`, `offer`, serie e somme) sono descritte in `app/layouts/README.md`."""
 from __future__ import annotations
 
 import dataclasses
@@ -20,12 +22,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..models import SYSTEM_FIELDS, Bill
-from .bill_parser import MONTHS, NUM, num
 
 VERSION = 1
+MONTHS = {
+    m: i for i, m in enumerate(
+        "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split(), 1
+    )
+}
+NUM = r"(\d{1,3}(?:\.\d{3})*(?:,\d+)?|\d+(?:,\d+)?)"  # numero all'italiana; nei `pattern` si scrive {num}
 BUILTIN_DIR = Path(__file__).resolve().parent.parent / "layouts"
 MAX_ANCHOR = 60  # un'etichetta più lunga è quasi certamente testo libero, non un'etichetta
 WINDOW = 100  # caratteri in cui cercare il valore accanto all'etichetta
+SERIES_GAP = 8  # caratteri al massimo tra due valori consecutivi di una serie (es. «1,50 kW 1,60 kW»)
+BANDS_TOLERANCE = 0.5  # kWh di scarto ammesso tra la somma delle fasce e il consumo fatturato
+PICKS = {"last": lambda v: v[-1], "max": max, "min": min}
 NOT_TEACHABLE = SYSTEM_FIELDS | {"pdf_path"}
 
 _MONTH = "|".join(MONTHS)
@@ -41,21 +51,50 @@ VALUE_RE = {
 _PERSONAL = re.compile(r"\d{3,}|@|\b[A-Z]{2}\d{2}[A-Z0-9]{8,}|\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b|\bIT\d{3}[A-Z]\w{6,}", re.I)
 
 
+def num(s: str) -> float:
+    return float(s.replace(".", "").replace(",", "."))
+
+
+def expand(pattern: str) -> str:
+    return pattern.replace("{num}", NUM)
+
+
 @dataclass(frozen=True)
 class Rule:
     field: str
     kind: str  # number | date | keyword | text
-    anchor: str
+    anchor: str = ""
     side: str = "before"  # il valore sta dopo (before) o prima (after) l'etichetta
     index: int = 0  # quale valore accanto all'etichetta (0 = il più vicino)
     value: str | None = None  # solo keyword: il valore del campo quando il testo compare
+    unit: str | None = None  # numero seguito da questa unità, sulla riga dell'etichetta
+    count: int | None = None  # serie di esattamente `count` valori dopo l'etichetta, ridotta con `pick`
+    pick: str | None = None  # last | max | min (con `count`) oppure sum (su tutte le righe con l'etichetta)
+    minus: int | None = None  # con `sum`: da ogni riga si prende valore[index] - valore[minus]
+
+    pattern: str | None = None  # invece di `anchor`: regex con il valore nel gruppo (celle incollate)
+    each: str | None = None  # con `pattern` e `count`: un valore della serie dentro il gruppo
+    only: str | None = None  # la regola vale solo per questa fornitura (power | gas)
+    title: bool = False  # testo in forma «Iniziali Maiuscole»
+
+    def __post_init__(self):
+        if not (self.anchor or self.pattern):
+            raise ValueError("una regola richiede `anchor` o `pattern`")
+        if self.pattern:
+            try:
+                re.compile(expand(self.pattern).replace("{value}", ""))
+            except re.error as e:
+                raise ValueError(f"`pattern` non valido: {e}") from None
+        if self.pick not in (None, "sum", *PICKS) or (self.count is None) == (self.pick in PICKS):
+            raise ValueError("`pick` last/max/min richiede `count`, e viceversa")
 
     def to_dict(self) -> dict:
-        return {k: v for k, v in dataclasses.asdict(self).items() if v is not None}
+        return {k: v for k, v in dataclasses.asdict(self).items() if v not in (None, False, "")}
 
     @classmethod
     def from_dict(cls, d: dict) -> Rule:
-        return cls(d["field"], d["kind"], d["anchor"], d.get("side", "before"), int(d.get("index", 0)), d.get("value"))
+        known = {f.name for f in dataclasses.fields(cls)}
+        return cls(**{"field": d["field"], "kind": d["kind"], **{k: v for k, v in d.items() if k in known}})
 
 
 @dataclass
@@ -65,12 +104,28 @@ class Layout:
     rules: list[Rule] = field(default_factory=list)
     id: int | None = None
     builtin: bool = False
+    sections: str | None = None  # espressione regolare che apre la sezione di ogni fornitura (PDF con luce e gas)
+    exclusive: bool = False  # il layout descrive tutta la bolletta: si saltano quelli di riserva
+    offer: dict | None = None  # come ricavare l'offerta attuale (vedi `layout_offer`)
+    fallback: bool = False  # layout di riserva: dopo quelli dei fornitori, escluso dai layout `exclusive`
+    all_or_none: list[list[str]] = field(default_factory=list)  # campi validi solo se letti tutti insieme
+    bands_tolerance: float | None = None  # scarto ammesso tra somma delle fasce e consumo (default BANDS_TOLERANCE)
 
     def matches(self, text: str) -> bool:
-        return self.signature.casefold() in text.casefold()
+        if self.signature.casefold() not in text.casefold():
+            return False
+        return not self.sections or bool(re.search(self.sections, text, re.I))
+
+    def split(self, text: str) -> list[str]:
+        """Il testo di ogni fornitura; tutto il testo se il layout non ha sezioni."""
+        starts = [m.start() for m in re.finditer(self.sections, text, re.I)] if self.sections else []
+        return [text[a:b] for a, b in zip(starts, [*starts[1:], len(text)])] or [text]
 
     def to_json(self) -> str:
+        extra = {"sections": self.sections, "exclusive": self.exclusive, "fallback": self.fallback,
+                 "all_or_none": self.all_or_none, "bands_tolerance": self.bands_tolerance, "offer": self.offer}
         return json.dumps({"version": VERSION, "name": self.name, "signature": self.signature,
+                           **{k: v for k, v in extra.items() if v},
                            "rules": [r.to_dict() for r in self.rules]}, ensure_ascii=False, indent=2)
 
     @classmethod
@@ -78,18 +133,26 @@ class Layout:
         d = json.loads(raw)
         if d.get("version") != VERSION:
             raise ValueError("versione del layout non supportata")
-        return cls(d["name"], d["signature"], [Rule.from_dict(r) for r in d["rules"]], **extra)
+        if sections := d.get("sections"):
+            try:
+                re.compile(sections)
+            except re.error as e:
+                raise ValueError(f"`sections` non valida: {e}") from None
+        return cls(d["name"], d["signature"], [Rule.from_dict(r) for r in d["rules"]], sections=sections,
+                   exclusive=bool(d.get("exclusive")), offer=d.get("offer"), fallback=bool(d.get("fallback")),
+                   all_or_none=d.get("all_or_none", []), bands_tolerance=d.get("bands_tolerance"), **extra)
 
 
 def builtin_layouts() -> list[Layout]:
-    """Layout in `app/layouts/*.json`. Un file non valido viene ignorato: non deve bloccare la lettura delle bollette."""
+    """Layout in `app/layouts/*.json`, quelli di riserva per ultimi.
+    Un file non valido viene ignorato: non deve bloccare la lettura delle bollette."""
     out = []
     for path in sorted(BUILTIN_DIR.glob("*.json")):
         try:
             out.append(Layout.from_json(path.read_text(encoding="utf-8"), builtin=True))
         except (ValueError, KeyError, TypeError):
             continue
-    return out
+    return sorted(out, key=lambda x: x.fallback)
 
 
 # --- campi insegnabili -------------------------------------------------------------------------
@@ -128,27 +191,116 @@ def _convert(kind: str, m: re.Match) -> str | float | None:
         return num(m.group(1))
     g = m.groups()
     if g[0]:
-        d, mo, y = int(g[0]), int(g[1]), int(g[2])
-    else:
-        d, mo, y = int(g[3]), MONTHS[g[4].lower()], int(g[5])
-    return f"{y}-{mo:02d}-{d:02d}" if 1 <= d <= 31 and 1 <= mo <= 12 else None
+        return _iso(int(g[0]), int(g[1]), int(g[2]))
+    return _iso(int(g[3]), MONTHS[g[4].lower()], int(g[5]))
+
+
+def _iso(day: int, month: int | None, year: int) -> str | None:
+    return f"{year}-{month:02d}-{day:02d}" if month and 1 <= day <= 31 and 1 <= month <= 12 else None
+
+
+def _line_after(text: str, end: int) -> str:
+    return text[end:].split("\n", 1)[0]
+
+
+def _before_unit(rule: Rule, text: str) -> float | None:
+    """Il primo numero seguito da `rule.unit` su una riga che contiene l'etichetta."""
+    pattern = re.compile(_EDGE_L + NUM + r"\s*" + re.escape(rule.unit) + r"(?![\w/])")
+    for anchor in _anchor_re(rule.anchor).finditer(text):
+        if m := pattern.search(_line_after(text, anchor.end())):
+            return num(m.group(1))
+    return None
+
+
+def _series(rule: Rule, text: str, start: int) -> float | None:
+    """Valori consecutivi dopo l'etichetta: devono essere esattamente `count`."""
+    values, end = [], start
+    for m in VALUE_RE["number"].finditer(text, start):
+        if m.start() - end > SERIES_GAP:
+            break
+        values.append(num(m.group(1)))
+        end = m.end()
+    return PICKS[rule.pick](values) if len(values) == rule.count else None
+
+
+def _line_sum(rule: Rule, text: str) -> float | None:
+    """Somma, su tutte le righe con l'etichetta, del valore scelto (o della differenza tra due valori)."""
+    needed = max(rule.index, rule.minus or 0)
+    terms = []
+    for anchor in _anchor_re(rule.anchor).finditer(text):
+        found = [num(m.group(1)) for m in VALUE_RE["number"].finditer(_line_after(text, anchor.end()))]
+        if needed < len(found):
+            terms.append(found[rule.index] - (0 if rule.minus is None else found[rule.minus]))
+    return round(sum(terms), 3) if terms else None
+
+
+def _from_pattern(rule: Rule, text: str) -> str | float | None:
+    """Gruppi: uno (numero, testo, segmento di una serie) o tre per le date (giorno, mese, anche a parole, anno)."""
+    m = re.search(expand(rule.pattern), text, re.I)
+    if not m:
+        return None
+    if rule.count:
+        values = [num(v) for v in re.findall(rule.each or NUM, m.group(1))]
+        return PICKS[rule.pick](values) if len(values) == rule.count else None
+    if rule.kind == "keyword":
+        return rule.value
+    if rule.kind == "number":
+        return num(m.group(1))
+    if rule.kind == "date":
+        day, month, year = m.groups()
+        month = int(month) if month.isdigit() else MONTHS.get(month.lower())
+        return _iso(int(day), month, int(year))
+    value = m.group(1).strip()
+    return value.title() if rule.title else value
 
 
 def apply_rule(rule: Rule, text: str) -> str | float | None:
+    if rule.pattern:
+        return _from_pattern(rule, text)
+    if rule.unit:
+        return _before_unit(rule, text)
+    if rule.pick == "sum":
+        return _line_sum(rule, text)
     anchor = _anchor_re(rule.anchor).search(text)
     if not anchor:
         return None
     if rule.kind == "keyword":
         return rule.value
-    if rule.kind == "text":  # il resto della riga dopo l'etichetta
-        rest = text[anchor.end():].split("\n", 1)[0].strip(" :")
+    if rule.kind == "text":  # il resto della riga dopo l'etichetta, senza puntini di riempimento
+        rest = re.sub(r"\.{2,}\s*$", "", _line_after(text, anchor.end())).strip(" :")
         return rest or None
+    if rule.count:
+        return _series(rule, text, anchor.end())
     pattern = VALUE_RE[rule.kind]
     if rule.side == "before":
         found = list(pattern.finditer(text[anchor.end(): anchor.end() + WINDOW]))
     else:
         found = list(pattern.finditer(text[max(0, anchor.start() - WINDOW): anchor.start()]))[::-1]
     return _convert(rule.kind, found[rule.index]) if rule.index < len(found) else None
+
+
+def _read_with(layout: Layout, text: str, already: dict) -> dict:
+    """I campi che il layout aggiunge a quelli già letti, dopo i controlli di coerenza."""
+    seen, added = dict(already), {}
+    for rule in layout.rules:
+        if rule.field in seen or (rule.only and seen.get("commodity") != rule.only):
+            continue
+        value = apply_rule(rule, text)
+        if value is not None:
+            seen[rule.field] = added[rule.field] = value
+    for group in layout.all_or_none:
+        if not all(name in seen for name in group):
+            for name in group:
+                added.pop(name, None)
+    # fasce che non tornano con il consumo: si scartano
+    merged = {**already, **added}
+    bands = ("kwh_f1", "kwh_f2", "kwh_f3")
+    tolerance = BANDS_TOLERANCE if layout.bands_tolerance is None else layout.bands_tolerance
+    if all(k in merged for k in (*bands, "consumption")):
+        if abs(sum(merged[k] for k in bands) - merged["consumption"]) > tolerance:
+            for name in bands:
+                added.pop(name, None)
+    return added
 
 
 def apply_layouts(text: str, fields: dict, layouts: list[Layout]) -> tuple[dict, list[str]]:
@@ -158,14 +310,8 @@ def apply_layouts(text: str, fields: dict, layouts: list[Layout]) -> tuple[dict,
     for layout in layouts:
         if not layout.matches(text):
             continue
-        added = False
-        for rule in layout.rules:
-            if rule.field in out:
-                continue
-            value = apply_rule(rule, text)
-            if value is not None:
-                out[rule.field], added = value, True
-        if added:
+        if added := _read_with(layout, text, out):
+            out |= added
             used.append(layout.name)
     if out.get("period_start") and out.get("period_end") and out["period_start"] > out["period_end"]:
         out.pop("period_start"), out.pop("period_end")  # date incoerenti: meglio chiederle che salvarle sbagliate
@@ -266,4 +412,4 @@ def report(layout: Layout) -> tuple[str, list[str]]:
             safe.append(rule)
         else:
             dropped.append(rule.field)
-    return Layout(layout.name, layout.signature, safe).to_json(), dropped
+    return dataclasses.replace(layout, rules=safe).to_json(), dropped

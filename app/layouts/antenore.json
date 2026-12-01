@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "name": "Antenore",
+  "signature": "ENERGIA PULITA",
+  "all_or_none": [["kwh_f1", "kwh_f2", "kwh_f3"]],
+  "bands_tolerance": 0.05,
+  "rules": [
+    {"field": "commodity", "kind": "keyword", "pattern": "Fornitura:\\s*ENERGIA ELETTRICA", "value": "power"},
+    {"field": "commodity", "kind": "keyword", "pattern": "Fornitura:\\s*GAS", "value": "gas"},
+    {"field": "consumption", "kind": "number", "pattern": "Consumo totale fatturato\\s*\\[(?:kWh|Smc)\\]\\s*{num}"},
+    {"field": "kwh_f1", "kind": "number", "only": "power", "pattern": "\\d{1,2},\\d(\\d{1,4},\\d{2})F1Consumi"},
+    {"field": "kwh_f2", "kind": "number", "only": "power", "pattern": "\\d{1,2},\\d(\\d{1,4},\\d{2})F2Consumi"},
+    {"field": "kwh_f3", "kind": "number", "only": "power", "pattern": "\\d{1,2},\\d(\\d{1,4},\\d{2})F3Consumi"},
+    {"field": "power_rate_kw_month", "kind": "number", "only": "power", "pattern": "kW\\s+per\\s+\\d+\\s+mesi\\s+x\\s+{num}\\s*€/kW/mese"},
+    {"field": "annual_max_power_kw", "kind": "number", "only": "power", "pattern": "Livello massimo della potenza prelevata[^\\n]*\\n[^\\n]*\\n([^\\n]*)", "each": "\\d{1,2},\\d", "count": 12, "pick": "max"}
+  ],
+  "offer": {
+    "rules": [
+      {"field": "name", "kind": "text", "pattern": "(?m)^(.+?)Nome dell.offerta commerciale"},
+      {"field": "fixed_fee_month", "kind": "number", "pattern": "di cui spesa per vendita[^\\n]*?{num}\\s*€/mese"},
+      {"field": "expires_on", "kind": "date", "pattern": "economiche applicate nell.offerta\\s+(\\d{2})/(\\d{2})/(\\d{4})"},
+      {"field": "price_type", "kind": "keyword", "pattern": "Offerta a prezzo fisso", "value": "fixed"},
+      {"field": "price_type", "kind": "keyword", "pattern": "Offerta a prezzo (?:variabile|indicizzato)", "value": "indexed"},
+      {"field": "price", "kind": "number", "only": "power", "pattern": "di cui spesa per vendita[^\\n]*?(\\d,\\d{4,6})\\s*(?:€|Euro)/kWh"},
+      {"field": "price", "kind": "number", "only": "gas", "pattern": "di cui spesa per vendita[^\\n]*?(\\d,\\d{4,6})\\s*(?:€|Euro)/Smc"},
+      {"field": "spread", "kind": "number", "pattern": "\\nSpread\\s+\\d{2}/\\d{4}:\\s*{num}"},
+      {"field": "loss_pct", "kind": "number", "only": "power", "pattern": "Perdite di Rete\\s+\\d{2}/\\d{4}:\\s*{num}"},
+      {"field": "dispatching", "kind": "number", "only": "power", "pattern": "\\nDispacciamento\\s+\\d{2}/\\d{4}:\\s*{num}"},
+      {"field": "pun_f1", "kind": "number", "only": "power", "pattern": "PUN\\s+\\d{2}/\\d{4}:\\s*F1\\s*{num}"},
+      {"field": "pun_f2", "kind": "number", "only": "power", "pattern": "PUN\\s+\\d{2}/\\d{4}:\\s*F1\\s*[\\d.,]+\\s*F2\\s*{num}"},
+      {"field": "pun_f3", "kind": "number", "only": "power", "pattern": "PUN\\s+\\d{2}/\\d{4}:\\s*F1\\s*[\\d.,]+\\s*F2\\s*[\\d.,]+\\s*F3\\s*{num}"},
+      {"field": "gas_mgmt", "kind": "number", "only": "gas", "pattern": "Corrispettivo di gestione variabile\\s+\\d{2}/\\d{4}:\\s*{num}"},
+      {"field": "psv", "kind": "number", "only": "gas", "pattern": "PSV\\w*(?:,\\w+)?\\s+\\d{2}/\\d{4}:\\s*{num}"}
+    ],
+    "power": {
+      "components": ["spread", "loss_pct", "dispatching", "capacity"],
+      "required": ["spread", "loss_pct"],
+      "weighted": {
+        "capacity": [
+          {"price": "ore picco Terna\\s+\\d{2}/\\d{4}:\\s*{num}", "quantity": "€/kWh\\s*\\d{2}\\d+,\\d{2}(\\d+,\\d{2}){value}", "default_share": 0.06},
+          {"price": "fuori picco Terna\\s+\\d{2}/\\d{4}:\\s*{num}", "quantity": "€/kWh\\s*\\d{2}\\d+,\\d{2}(\\d+,\\d{2}){value}", "default_share": 0.94}
+        ]
+      }
+    },
+    "gas": {"components": ["spread", "gas_mgmt"], "required": ["spread"]}
+  }
+}

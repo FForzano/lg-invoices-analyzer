@@ -1,0 +1,155 @@
+FirstPageCheck
+ROSSI MARIO
+Energia Elettrica 70,00 €
+Totale da pagare 121,50 €
+Gas
+pag.  1
+Informazioni bolletta
+..............................................................................................................
+Società emittente:
+HERA COMM S.p.A.
+..............................................................................................................
+Servizio fatturato:
+Gas
+Mercato libero
+Data emissione:
+08.05.2026
+Periodo oggetto di fatturazione: 
+dal 01.03.2026 al 30.04.2026
+..............................................................................................................
+Consumo totale fatturato del periodo:
+40,746880 Smc  (di cui stimato 40,746880 Smc)
+Totale da pagare: 
+Entro il: 
+51,50 €
+28.05.2026
+Consumo annuo: 600,00 Smc
+Gas
+pag.  2
+Scontrino dell'energia
+Quota per consumi
+40,746880 Smc 36,67 € 0,900000 €/Smc
+di cui spesa per la vendita di gas naturale* 28,52 € 0,700000 €/Smc
+di cui spesa per la rete e gli oneri generali di sistema** 8,15 € 0,200000 €/Smc....................
+Quota fissa
+2 mesi 18,00 € 9,000000 €/mese
+di cui spesa per la vendita di gas naturale* 10,00 € 5,000000 €/mese
+di cui spesa per la rete e gli oneri generali di sistema** 8,00 € 4,000000 €/mese....................
+Totale bolletta 51,50 €....................
+Totale da pagare 51,50 €....................
+Box dell'offerta
+Nome offerta: Casa Prova Gas - V1 
+....................
+Tipologia di offerta: A prezzo
+variabile
+Scadenza condizioni
+economiche: 30.11.2027
+Gas
+pag.  3
+Totale consumo annuo: 600,00 Smc
+Totale spesa annua dal 30.04.2025 al 30.04.2026: 700,00 €
+Coefficiente correttivo C: 1,018672
+Consumo stimato dal 01.03.2026 al 30.04.2026 (61 giorni) 40,746880 Smc....................
+Energia elettrica
+pag.  4
+Informazioni bolletta
+..............................................................................................................
+Società emittente:
+HERA COMM S.p.A.
+..............................................................................................................
+Servizio fatturato:
+Energia elettrica
+Mercato libero  
+Periodo oggetto di fatturazione: 
+dal 01.03.2026 al 30.04.2026
+Consumo totale fatturato del periodo:
+200,000000 kWh 
+Totale da pagare: 
+Entro il: 
+70,00 €
+28.05.2026
+Consumo annuo aggiornato al seguente periodo:
+dal 01.05.2025 al 30.04.2026   1.200,00 kWh
+Energia elettrica
+pag.  5
+Potenza impegnata: 3,00 kW
+Scontrino dell'energia
+Quota per consumi
+200 kWh 56,00 € 0,280000 €/kWh
+di cui spesa per la vendita di energia elettrica* 44,00 € 0,220000 €/kWh
+Quota fissa e quota potenza
+2 mesi 12,00 € 6,000000 €/mese
+di cui spesa per la vendita di energia elettrica* 8,00 € 4,000000 €/mese
+di cui spesa per la rete e gli oneri generali di sistema** 4,00 € 2,000000 €/mese....................
+3 kW per 2 mesi 12,00 € 2,000000 €/kW/mese
+di cui spesa per la rete e gli oneri generali di sistema** 12,00 € 2,000000 €/kW/mese....................
+Totale bolletta 70,00 €....................
+Totale da pagare 70,00 €....................
+Box dell'offerta
+Nome offerta: Casa Prova Luce - V1 ....................
+Tipologia di offerta: A prezzo
+variabile
+Tipologia di prezzo: Monoraria Decorrenza condizioni
+economiche: 01.12.2020
+Scadenza condizioni
+economiche: 30.11.2027
+Calcolata tramite la seguente formula: 03/2026 04/2026
+Prezzo unitario (€/kWh) (€/kWh)....................
+Prezzo dell'energia ore piene (F1) +0,143000 +0,154000....................
+Prezzo dell'energia ore vuote (F23) +0,154000 +0,165000....................
+Risparmio peak - ore piene -0,013000 -0,014000....................
+Risparmio off peak - ore vuote -0,014000 -0,015000....................
+Dispacciamento ore piene (F1) +0,025000 +0,025000....................
+Dispacciamento ore vuote (F23) +0,025000 +0,025000....................
+ Corrisp. Integrazione Mercato Capacità +0,005000 +0,005000....................
+ Corrispettivo di perequazione Hera Comm +0,004000 +0,004000....................
+Energia elettrica
+pag.  6
+Potenza massima assorbita (kW) 1,50
+kW
+1,60
+kW
+1,70
+kW
+3,10
+kW
+2,00
+kW
+1,80
+kW
+1,75
+kW
+1,65
+kW
+1,55
+kW
+1,45
+kW
+1,35
+kW
+1,25
+kW
+Fascia F1 Fascia F2 e F3 Consumi stimati
+Totale consumo annuo dal 01.05.2025 al 30.04.2026: 1.200,00 kWh
+Totale spesa annua dal 30.04.2025 al 30.04.2026: 480,50 €
+F1 (kWh) F2+F3 (kWh) Totale (kWh)
+Consumo effettivo dal 01.03.2026
+al 30.04.2026 (61 giorni)
+60,000 140,000 200,000 
+Consumo fatturato (Chilowatt
+orari)
+60,000 140,000 200,000 
+Riepilogo letture....................
+Fascia F1 1.000,000 1.030,000 * 30,000 30%
+Fascia F2 2.000,000 2.030,000  
+Fascia F3 3.000,000 3.040,000 ** 70,000 70%
+Fascia F1 1.030,000 1.060,000 * 30,000 30%
+Fascia F2 2.030,000 2.055,000  
+Fascia F3 3.040,000 3.085,000 ** 70,000 70%
+Altre comunicazioni
+Indici mensili
+Parametro PUN
+ore piene (F1) 0,1100000 01.04.2026 30.04.2026
+ore vuote (F23) 0,1200000 01.04.2026 30.04.2026
+ore piene (F1) 0,1000000 01.03.2026 31.03.2026
+ore vuote (F23) 0,1100000 01.03.2026 31.03.2026

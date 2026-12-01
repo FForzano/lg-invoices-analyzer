@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "name": "Hera Comm",
+  "signature": "HERA COMM",
+  "sections": "Informazioni bolletta[.\\s]*Società emittente:\\s*HERA COMM",
+  "exclusive": true,
+  "rules": [
+    {"field": "supplier", "kind": "keyword", "anchor": "HERA COMM", "value": "Hera Comm"},
+    {"field": "commodity", "kind": "keyword", "anchor": "Servizio fatturato: Gas", "value": "gas"},
+    {"field": "commodity", "kind": "keyword", "anchor": "Servizio fatturato: Energia elettrica", "value": "power"},
+    {"field": "period_start", "kind": "date", "anchor": "Periodo oggetto di fatturazione"},
+    {"field": "period_end", "kind": "date", "anchor": "Periodo oggetto di fatturazione", "index": 1},
+    {"field": "consumption", "kind": "number", "anchor": "Consumo totale fatturato del periodo"},
+    {"field": "total_eur", "kind": "number", "anchor": "Totale da pagare"},
+    {"field": "reading_type", "kind": "keyword", "anchor": "Consumo stimato dal", "value": "stimata"},
+    {"field": "reading_type", "kind": "keyword", "anchor": "Consumo effettivo dal", "value": "effettiva"},
+    {"field": "annual_consumption", "kind": "number", "anchor": "Totale consumo annuo"},
+    {"field": "annual_spend", "kind": "number", "anchor": "Totale spesa annua"},
+    {"field": "coeff_c", "kind": "number", "anchor": "Coefficiente correttivo C"},
+    {"field": "power_kw", "kind": "number", "anchor": "Potenza impegnata:"},
+    {"field": "power_rate_kw_month", "kind": "number", "anchor": "kW per", "unit": "€/kW/mese"},
+    {"field": "max_power_kw", "kind": "number", "anchor": "Potenza massima assorbita (kW)", "count": 12, "pick": "last"},
+    {"field": "annual_max_power_kw", "kind": "number", "anchor": "Potenza massima assorbita (kW)", "count": 12, "pick": "max"},
+    {"field": "kwh_f1", "kind": "number", "anchor": "Consumo fatturato (Chilowatt orari)"},
+    {"field": "kwh_f2", "kind": "number", "anchor": "Fascia F2", "index": 1, "minus": 0, "pick": "sum"},
+    {"field": "kwh_f3", "kind": "number", "anchor": "Fascia F3", "index": 1, "minus": 0, "pick": "sum"}
+  ],
+  "offer": {
+    "rules": [
+      {"field": "name", "kind": "text", "anchor": "Nome offerta:"},
+      {"field": "price_type", "kind": "keyword", "anchor": "Tipologia di offerta: A prezzo fisso", "value": "fixed"},
+      {"field": "price_type", "kind": "keyword", "anchor": "Tipologia di offerta: A prezzo variabile", "value": "indexed"},
+      {"field": "fixed_fee_month", "kind": "number", "anchor": "di cui spesa per la vendita", "unit": "€/mese"},
+      {"field": "price", "kind": "number", "anchor": "di cui spesa per la vendita", "unit": "€/Smc"},
+      {"field": "price", "kind": "number", "anchor": "di cui spesa per la vendita", "unit": "€/kWh"},
+      {"field": "expires_on", "kind": "date", "anchor": "Scadenza condizioni economiche:"}
+    ],
+    "gas": {"variable_as_last_price": true},
+    "power": {
+      "indexed": {
+        "months": "seguente formula:",
+        "groups": [
+          {
+            "bands": [1],
+            "index": "ore piene (F1)",
+            "price": ["energia ore piene (F1)", "Risparmio peak - ore piene"],
+            "dispatching": "Dispacciamento ore piene (F1)"
+          },
+          {
+            "bands": [2, 3],
+            "index": "ore vuote (F23)",
+            "price": ["energia ore vuote (F23)", "Risparmio off peak - ore vuote"],
+            "dispatching": "Dispacciamento ore vuote (F23)"
+          }
+        ],
+        "capacity": "Mercato Capacità",
+        "dispatching_add": ["Corrispettivo di perequazione Hera Comm"],
+        "loss_pct": 0.0
+      }
+    }
+  }
+}

@@ -416,11 +416,11 @@ def test_only_admins_change_pun_psv_and_global_assumptions(app, admin):
 
 
 def test_uploading_a_bill_does_not_change_global_pun_for_normal_users(app, admin, monkeypatch):
-    from app.services.bill_parser import OfferTerms
+    from app.services.layout_offer import OfferTerms
 
     a = anna(app, admin)
     terms = OfferTerms(offer={"commodity": "power", "supplier": "S", "name": "Mia", "price_type": "indexed", "spread": 0.01}, pun=0.30)
-    monkeypatch.setattr("app.api.bills.parse_offer_terms", lambda text, commodity: terms)
+    monkeypatch.setattr("app.services.extraction.offer_terms", lambda *args: terms)
     monkeypatch.setattr(extraction, "pdf_text", lambda p: "")
     app.extensions["storage"].put("d" * 32 + ".pdf", b"%PDF")
     before = admin.get("/api/settings").json["settings"]["pun"]

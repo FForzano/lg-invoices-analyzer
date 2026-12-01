@@ -37,7 +37,7 @@ cd frontend && npm test && npm run build   # front-end (tipi, test, build)
 
 ## Come si usa
 
-1. **Carica le bollette** (PDF di luce e gas): l'app legge i dati, ricava l'**offerta attuale** (spread, perdite di rete, dispacciamento, capacità, quota fissa, PUN/PSV del mese) e li mostra da confermare. Puoi selezionare **più PDF insieme**: quelli letti per intero e non già presenti (stessa fornitura e periodo) vengono salvati subito, gli altri sono elencati e si inseriscono uno per uno.
+1. **Carica le bollette** (PDF di luce e gas): l'app legge i dati, ricava l'**offerta attuale** (spread, perdite di rete, dispacciamento, capacità, quota fissa, PUN/PSV del mese) e li mostra da confermare. Puoi selezionare **più PDF insieme**: quelli letti per intero e non già presenti (stessa fornitura e periodo) vengono salvati subito, gli altri sono elencati e si inseriscono uno per uno. Un PDF che contiene **sia luce sia gas** (Hera) crea le due bollette allo stesso modo.
 2. **Importa le offerte** dal Portale Offerte (una volta ogni tanto, pulsante in *Offerte*).
 3. **Home**: per luce e gas dice se conviene cambiare, con quale offerta, quanto si risparmia in un anno, e se il vantaggio regge con PUN/PSV ±20%. Soglia: almeno 30 € e 5% l'anno.
 
@@ -51,8 +51,8 @@ Se hai già un'offerta attuale inserita a mano, le nuove bollette non la sovrasc
 
 ## Lettura delle bollette
 
-1. **Parser a regole** (locale, gratuito): legge le etichette standard ARERA e controlla la coerenza dei dati (es. le fasce devono sommare al consumo). Gestito con le bollette di Energia Pulita/Antenore; altri fornitori con lo stesso standard dovrebbero funzionare.
-2. **Layout di lettura** (locale, gratuito): regole «etichetta → valore» per altri fornitori. Quelli forniti con l'app stanno in `app/layouts/*.json`; quelli che insegni tu sono salvati nel database.
+1. **Layout di lettura** (locale, gratuito): tutta la lettura a regole è descritta da file di layout, senza codice per fornitore. Con l'app ci sono quelli di **Energia Pulita/Antenore** e di **Hera** (anche luce e gas insieme; per il gas variabile la bolletta non stampa il PSV, quindi l'offerta attuale è registrata a prezzo fisso, all'ultimo prezzo applicato, e l'app lo segnala: inseriscila a mano per stime più accurate), più uno con le etichette standard ARERA, provato su qualsiasi fornitore. I dati letti vengono controllati tra loro (es. le fasce devono sommare al consumo).
+2. **Layout insegnati da te** (locale, gratuito): regole «etichetta → valore» per altri fornitori, salvate nel database. Il formato dei layout, anche per le opzioni avanzate, è in `app/layouts/README.md`.
 3. **LLM, solo se mancano ancora i campi essenziali** (fornitura, periodo, consumo, totale) e solo se `ANTHROPIC_API_KEY` è impostata: in quel caso il testo della bolletta (dati personali) esce dal NAS. Con tutti i campi essenziali trovati l'LLM non viene mai chiamato.
 4. Altrimenti modulo manuale, precompilato con quanto letto.
 
@@ -64,7 +64,7 @@ Se vuoi che il tuo fornitore funzioni per tutti, *Segnala agli sviluppatori* mos
 
 ## Profili (più appartamenti)
 
-Un **profilo** è un appartamento, con le sue bollette, la sua offerta attuale, la località e la potenza di default. Si crea e si cambia da *Profili* (o dal menu); la scelta resta nel browser. Con il login attivo ogni **account** ha i suoi profili (quanti vuole) e non vede quelli degli altri; catalogo offerte e PUN/PSV restano condivisi ma li modificano solo gli amministratori. Senza sessione compare una landing (4 passi, bolletta → consiglio) con la simulazione pubblica «Carica la tua ultima bolletta»; la registrazione aperta è opzionale (`ALLOW_REGISTRATION`). Il catalogo delle offerte (importate o inserite a mano) e le ipotesi su PUN/PSV sono condivisi. Cancellare un profilo elimina le sue bollette e i PDF. I dati esistenti passano nel profilo «Casa».
+Un **profilo** è un appartamento, con le sue bollette, la sua offerta attuale, la località e la potenza di default. Si crea e si cambia da *Profili* (o dal menu); la scelta resta nel browser. Con il login attivo ogni **account** ha i suoi profili (quanti vuole) e non vede quelli degli altri; catalogo offerte e PUN/PSV restano condivisi ma li modificano solo gli amministratori. Senza sessione compare una landing (4 passi, bolletta → consiglio) con la simulazione pubblica «Carica la tua ultima bolletta»; la registrazione aperta è opzionale (`ALLOW_REGISTRATION`) e, se attiva, si raggiunge da tutte le pagine pubbliche, senza dover prima fare la simulazione. Il catalogo delle offerte (importate o inserite a mano) e le ipotesi su PUN/PSV sono condivisi. Cancellare un profilo elimina le sue bollette e i PDF. I dati esistenti passano nel profilo «Casa».
 
 ## Offerte
 

@@ -5,6 +5,7 @@ import calendar
 from datetime import date
 
 from ..models import COMMODITIES, COMMODITY_LABEL, Bill, Offer
+from .layout_offer import APPROX_SUFFIX
 
 EXPIRY_WARNING_DAYS = 60
 
@@ -55,6 +56,14 @@ def build_alerts(bills: list[Bill], offers: list[Offer], today: date) -> list[tu
                     alerts.append(("warn", f"{label}: l'offerta attuale è scaduta il {current.expires_on}."))
                 elif days <= EXPIRY_WARNING_DAYS:
                     alerts.append(("warn", f"{label}: l'offerta attuale scade tra {days} giorni ({current.expires_on})."))
+
+        if current and current.name.endswith(APPROX_SUFFIX):
+            alerts.append((
+                "info",
+                f"{label}: l'offerta attuale è variabile ma è registrata a prezzo fisso, "
+                "all'ultimo prezzo in bolletta. "
+                "Per una stima più accurata inseriscila a mano (Offerte, nuova offerta marcata «attuale»).",
+            ))
 
         latest = max((b for b in bills if b.commodity == commodity), key=lambda b: b.period_end, default=None)
         if latest and latest.social_bonus_expires_on:

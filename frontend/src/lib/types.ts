@@ -11,8 +11,10 @@ export interface Simulation {
   bill: { supplier: string | null; period_start: string; period_end: string; consumption: number | null; total_eur: number | null; reading_type: string | null };
   analysis: Omit<Analysis, 'settings'>;
   current_offer: { name: string; supplier: string } | null;
-  alternatives: Ranked[];
+  alternatives: Ranked[]; messages: Message[];
 }
+/** Un PDF con luce e gas dà un risultato per fornitura; `messages` dice quali non sono state lette. */
+export interface SimulationResponse { results: Simulation[]; messages: Message[] }
 
 export interface Profile { id: number; name: string; region: string; province: string; comune: string; default_power_kw: number; bills?: number }
 

@@ -62,7 +62,7 @@ def test_anonymous_simulation_reads_the_bill_and_ranks_the_catalog(tmp_path, rea
     seed_catalog(app)
     r = upload(app.test_client())
     assert r.status_code == 200, r.json
-    out = r.json
+    [out] = r.json["results"]
     assert out["commodity"] == "power" and out["bill"]["consumption"] and out["bill"]["total_eur"]
     assert out["analysis"]["consumption"]["total"] > 0  # la bolletta di prova riporta il consumo annuo stampato
     assert "settings" not in out["analysis"]
@@ -72,14 +72,14 @@ def test_anonymous_simulation_reads_the_bill_and_ranks_the_catalog(tmp_path, rea
 
 
 def test_simulation_with_recognized_current_offer_gives_a_verdict(tmp_path, monkeypatch):
-    from app.services.bill_parser import OfferTerms
+    from app.services.layout_offer import OfferTerms
 
     app = make(tmp_path)
     seed_catalog(app)
     monkeypatch.setattr(extraction, "pdf_text", lambda p: (FIX / "bill_power.txt").read_text())
     current = {"commodity": "power", "supplier": "Attuale", "name": "Vecchia", "price_type": "fixed", "price": 0.40, "fixed_fee_month": 10.0}
-    monkeypatch.setattr("app.api.public.parse_offer_terms", lambda text, commodity: OfferTerms(offer=current))
-    out = upload(app.test_client()).json
+    monkeypatch.setattr("app.services.extraction.offer_terms", lambda *args: OfferTerms(offer=current))
+    [out] = upload(app.test_client()).json["results"]
     assert out["current_offer"] == {"name": "Vecchia", "supplier": "Attuale"}
     v = out["analysis"]["verdict"]
     assert v["worthwhile"] is True and v["saving"] > 0 and v["best"]["offer"]["name"] == "Economica"
@@ -103,6 +103,12 @@ def test_simulation_never_uses_the_llm(tmp_path, monkeypatch):
     monkeypatch.setattr(extraction, "available", lambda: True)  # ...con la chiave dell'amministratore configurata
     monkeypatch.setattr(extraction, "_llm_extract", lambda *a, **k: pytest.fail("chiamato l'LLM da un utente anonimo"))
     r = upload(app.test_client())
+    assert r.status_code == 422 and "Con un account" in r.json["error"]
+
+
+def test_unreadable_bill_invites_to_register_only_when_open(tmp_path, monkeypatch):
+    monkeypatch.setattr(extraction, "pdf_text", lambda p: "Fornitura: GAS NATURALE")
+    r = upload(make(tmp_path, ALLOW_REGISTRATION=True).test_client())
     assert r.status_code == 422 and "Registrandoti" in r.json["error"]
 
 

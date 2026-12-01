@@ -61,7 +61,11 @@ export default function BillForm() {
               <div className="flex items-end"><Button type="submit" busy={busy}>{busy ? 'Lettura in corso…' : 'Carica e leggi'}</Button></div>
             </FieldGrid>
           </form>
-          <Muted className="mt-2">Con più PDF la fornitura è riconosciuta dal testo e le bollette lette per intero vengono salvate subito; le altre sono segnalate e vanno inserite una per una. Già presenti (stessa fornitura e periodo) = saltate.</Muted>
+          <Muted className="mt-2">
+            Con più PDF, o con un PDF che contiene sia luce sia gas, la fornitura è riconosciuta dal testo e le
+            bollette lette per intero vengono salvate subito; le altre sono segnalate e vanno inserite una per
+            una. Già presenti (stessa fornitura e periodo) = saltate.
+          </Muted>
           {canExtract && <Muted>Solo se la lettura locale non basta, il testo della bolletta (dati personali) viene inviato all'API del modello.</Muted>}
         </fieldset>
       )}

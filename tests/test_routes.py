@@ -66,7 +66,7 @@ def test_settings_roundtrip_with_istat_codes(client):
 
 def test_upload_detects_current_offer_and_gives_verdict(client, monkeypatch):
     r, pre = save_from_pdf(client, monkeypatch, "bill_power.txt", "power")
-    assert any("Dati letti con regole" in m["text"] for m in pre["messages"])
+    assert any("Dati letti con layout «Antenore»" in m["text"] for m in pre["messages"])
     texts = [m["text"] for m in r.json["messages"]]
     assert any("Offerta attuale rilevata" in t for t in texts) and any("PUN medio annuo assunto" in t for t in texts)
     power = client.get("/api/home").json["analyses"]["power"]

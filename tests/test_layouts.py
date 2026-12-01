@@ -146,3 +146,60 @@ def test_image_only_pdf_explains_what_to_do_and_does_not_offer_teaching(client, 
     pre = _upload(client, monkeypatch, "")
     text = " ".join(m["text"] for m in pre["messages"])
     assert "immagine" in text and "PDF digitale" in text and pre["teach_pdf"] is None
+
+
+# --- opzioni avanzate (usate dai layout forniti) ----------------------------------------------
+
+ADVANCED = """GAS E LUCE ESEMPIO
+Fornitura n. gas
+Quota 5,00 € 2,500000 €/mese
+Picchi (kW) 1,10
+kW
+2,20
+kW
+1,30
+kW
+Lettura A 10,0 14,0
+Lettura A 14,0 19,5
+Fornitura n. luce
+Quota 7,00 € 3,500000 €/mese
+"""
+
+
+def read(**rule):
+    return layouts.apply_rule(Rule.from_dict({"field": "x", "kind": "number", **rule}), ADVANCED)
+
+
+def test_number_before_a_unit_on_the_label_line():
+    assert read(anchor="Quota", unit="€/mese") == 2.5
+    assert read(anchor="Quota", unit="€/kWh") is None
+
+
+def test_series_needs_exactly_the_expected_number_of_values():
+    assert read(anchor="Picchi (kW)", count=3, pick="max") == 2.2
+    assert read(anchor="Picchi (kW)", count=3, pick="last") == 1.3
+    assert read(anchor="Picchi (kW)", count=4, pick="last") is None
+
+
+def test_sum_of_differences_over_the_label_lines():
+    assert read(anchor="Lettura A", index=1, minus=0, pick="sum") == 9.5
+    assert read(anchor="Lettura B", pick="sum") is None
+
+
+def test_sections_split_the_text_and_survive_a_roundtrip():
+    layout = Layout("x", "ESEMPIO", [Rule("power_kw", "number", "Picchi", pick="max", count=3)],
+                    sections=r"Fornitura n\.", exclusive=True, offer={"rules": []})
+    assert Layout.from_json(layout.to_json()) == layout and Layout.from_json(report(layout)[0]) == layout
+    assert [part.splitlines()[0] for part in layout.split(ADVANCED)] == ["Fornitura n. gas", "Fornitura n. luce"]
+    assert layout.matches(ADVANCED) and not layout.matches("GAS E LUCE ESEMPIO senza sezioni")
+
+
+@pytest.mark.parametrize("extra", [{"sections": "("}, {"rules": [
+    {"field": "x", "kind": "number", "anchor": "abc", "pick": "max"}]}])
+def test_invalid_layout_is_rejected(extra):
+    with pytest.raises(ValueError):
+        Layout.from_json(json.dumps({"version": 1, "name": "x", "signature": "x", "rules": [], **extra}))
+
+
+def test_every_bundled_layout_loads():
+    assert len(layouts.builtin_layouts()) == len(list(layouts.BUILTIN_DIR.glob("*.json")))

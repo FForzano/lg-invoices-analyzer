@@ -1,3 +1,4 @@
+import dataclasses
 import io
 import uuid
 from flask import current_app, jsonify, request, send_file
@@ -6,7 +7,6 @@ from pypdf.errors import PyPdfError
 from .. import auth, db, forms
 from ..models import COMMODITIES, UNIT, Bill, Offer
 from ..services import extraction
-from ..services.bill_parser import parse_offer_terms
 from ..services.history import chart_data, history
 from ..services.paging import paginate
 from . import ApiError, bp, dump, msg, storage
@@ -15,12 +15,11 @@ from .compare import page_info
 PER_PAGE = 25
 
 
-def _save_pdf(file) -> tuple[str, bytes]:
-    """Salva il PDF nello storage (cartella o S3) e lo restituisce anche in memoria, per leggerlo subito."""
-    data = file.read()
+def _save_pdf(data: bytes) -> str:
+    """Salva il PDF nello storage (cartella o S3) e ne restituisce il nome."""
     name = f"{uuid.uuid4().hex}.pdf"
     storage().put(name, data)
-    return name, data
+    return name
 
 
 def _has_manual_current(commodity: str) -> bool:
@@ -28,14 +27,22 @@ def _has_manual_current(commodity: str) -> bool:
     return any(o.is_current and not (o.source or "").startswith("bolletta:") for o in db.list_offers(commodity))
 
 
-def _detect_current_offer(bill_id: int, bills: list[Bill]) -> str:
+def _detect_current_offer(bill_id: int, bills: list[Bill]) -> dict:
     """Crea/aggiorna l'offerta attuale dal PDF della bolletta e riallinea PUN/PSV al mese in bolletta."""
     bill = next(b for b in bills if b.id == bill_id)
-    terms = parse_offer_terms(extraction.pdf_text(storage().get(bill.pdf_path)), bill.commodity)
+    text = extraction.pdf_text(storage().get(bill.pdf_path))
+    terms = extraction.offer_terms(text, bill.commodity, db.list_layouts())
     if terms is None:
-        return "Offerta attuale non riconosciuta nella bolletta: inseriscila a mano in Offerte per vedere il risparmio."
+        return msg("info", "Offerta attuale non riconosciuta nella bolletta: "
+                   "inseriscila a mano in Offerte per vedere il risparmio.")
     db.save_detected_offer(Offer(**terms.offer, is_current=True, source=f"bolletta:{bill_id}"))
     message = f"Offerta attuale rilevata dalla bolletta: «{terms.offer['name']}»."
+    level = "info"
+    if terms.approximate:
+        level = "warn"
+        message += (" È a prezzo variabile ma la bolletta non riporta l'indice: "
+                    "l'ho registrata a prezzo fisso, all'ultimo prezzo applicato."
+                    " Per stime più accurate inserisci l'offerta a mano (Offerte, nuova offerta marcata «attuale»).")
     latest = max(b.period_end for b in bills)
     key, value = ("pun", terms.pun) if terms.pun else ("psv", terms.psv)
     settings = db.get_settings()
@@ -44,7 +51,7 @@ def _detect_current_offer(bill_id: int, bills: list[Bill]) -> str:
         factor = db.get_index_factors()[key][int(bill.period_end[5:7]) - 1]  # il mese in bolletta non è un mese medio
         db.save_settings({key: round(value / factor, 6)})
         message += f" {key.upper()} medio annuo assunto: {value / factor:.4f} ({value:.4f} del mese ÷ {factor:.2f} stagionalità)."
-    return message
+    return msg(level, message)
 
 
 def strs(data: dict) -> dict:
@@ -67,7 +74,7 @@ def create_bill():
     bill_id = db.add_bill(bill)
     messages = [msg("info", "Bolletta salvata.")]
     if bill.pdf_path and not _has_manual_current(bill.commodity):
-        messages.append(msg("info", _detect_current_offer(bill_id, db.list_bills(bill.commodity))))
+        messages.append(_detect_current_offer(bill_id, db.list_bills(bill.commodity)))
     return jsonify(id=bill_id, messages=messages), 201
 
 
@@ -83,7 +90,7 @@ def detect_offer(id: int):
     bill = next((b for b in bills if b.id == id and b.pdf_path), None) or ApiError("Bolletta non trovata.", 404)
     if isinstance(bill, ApiError):
         raise bill
-    return jsonify(messages=[msg("info", _detect_current_offer(id, [b for b in bills if b.commodity == bill.commodity]))])
+    return jsonify(messages=[_detect_current_offer(id, [b for b in bills if b.commodity == bill.commodity])])
 
 
 @bp.get("/bills/<int:id>/pdf")
@@ -114,18 +121,36 @@ def prefill(name: str, pdf: bytes, commodity: str = "power") -> dict:
 
 @bp.post("/bills/upload")
 def upload():
-    """Un PDF: valori precompilati da confermare. Più PDF: import in blocco."""
-    files = [f for f in request.files.getlist("pdf") if f.filename]
+    """Un PDF di una fornitura: valori precompilati da confermare. Più PDF, o uno con luce e gas: import in blocco."""
+    files = [(f.filename, f.read()) for f in request.files.getlist("pdf") if f.filename]
     if not files:
         raise ApiError("Seleziona un file PDF.")
-    if len(files) > 1:
-        return jsonify(bulk=_bulk_import(files))
-    name, pdf = _save_pdf(files[0])
     try:
-        return jsonify(prefill=prefill(name, pdf, request.form.get("commodity", "power")))
+        if len(files) == 1 and len(_services(files[0][1])) == 1:
+            name = _save_pdf(files[0][1])
+            return jsonify(prefill=prefill(name, files[0][1], request.form.get("commodity", "power")))
     except PyPdfError:
-        storage().delete(name)
         raise ApiError("Il file non è un PDF valido.") from None
+    return jsonify(bulk=_bulk_import(files))
+
+
+def _services(pdf: bytes) -> list[str]:
+    return extraction.split_services(extraction.pdf_text(pdf).strip(), db.list_layouts())
+
+
+def _read_files(files) -> list[tuple[str, bytes, str | None, str | None]]:
+    """(etichetta, PDF, testo di una fornitura, errore): una voce per ogni bolletta contenuta nei file."""
+    entries = []
+    for filename, pdf in files:
+        try:
+            texts = _services(pdf)
+        except PyPdfError as e:
+            entries.append((filename, pdf, None, str(e)))
+            continue
+        for n, text in enumerate(texts, 1):
+            label = filename if len(texts) == 1 else f"{filename} (fornitura {n})"
+            entries.append((label, pdf, text, None))
+    return entries
 
 
 def _bulk_import(files) -> dict:
@@ -135,30 +160,33 @@ def _bulk_import(files) -> dict:
     latest_end: dict[str, str] = {}
     problems = []
     layouts = db.list_layouts()
-    for file in files:
-        name, pdf = _save_pdf(file)
+    entries = _read_files(files)
+    for label, pdf, text, error in entries:
+        if text is None:
+            problems.append(f"{label}: {error}.")
+            continue
         try:
-            fields, _ = extraction.extract_bill(pdf, layouts=layouts)
-            bill = Bill(**fields, pdf_path=name).with_derived_consumption()
+            fields, _ = extraction.extract_text(text, layouts=layouts)
+            bill = Bill(**fields).with_derived_consumption()
             key = (bill.commodity, bill.period_start, bill.period_end)
             if key in known:
                 raise ValueError("già presente")
-        except (extraction.ExtractionError, PyPdfError, TypeError, ValueError) as e:
-            storage().delete(name)
+        except (extraction.ExtractionError, TypeError, ValueError) as e:
             hint = " Caricalo da solo per insegnare all'app a leggerlo." if isinstance(e, extraction.ExtractionError) and not isinstance(e, extraction.NoTextError) else ""
-            problems.append(f"{file.filename}: {e}.{hint}")
+            problems.append(f"{label}: {e}.{hint}")
             continue
         known.add(key)
-        bill_id = db.add_bill(bill)
+        # ogni bolletta ha la sua copia: eliminandone una, l'altra dello stesso PDF resta leggibile
+        bill_id = db.add_bill(dataclasses.replace(bill, pdf_path=_save_pdf(pdf)))
         if bill.period_end >= latest_end.get(bill.commodity, ""):
             latest[bill.commodity], latest_end[bill.commodity] = bill_id, bill.period_end
-    imported = len(files) - len(problems)
-    messages = [msg("info" if imported else "warn", f"Importate {imported} bollette su {len(files)}.")]
+    imported = len(entries) - len(problems)
+    messages = [msg("info" if imported else "warn", f"Importate {imported} bollette su {len(entries)}.")]
     messages += [msg("warn", p) for p in problems]
     for commodity, bill_id in latest.items():
         if not _has_manual_current(commodity):
-            messages.append(msg("info", _detect_current_offer(bill_id, db.list_bills(commodity))))
-    return {"imported": imported, "total": len(files), "messages": messages}
+            messages.append(_detect_current_offer(bill_id, db.list_bills(commodity)))
+    return {"imported": imported, "total": len(entries), "messages": messages}
 
 
 @bp.get("/history/<commodity>")

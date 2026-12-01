@@ -1,0 +1,64 @@
+# Read by ff arch, ff lint (ARCHDEP) and ff orient. Layers from the outside in, per side of the app.
+[architecture]
+style = "rest-layered"
+summary = "Flask JSON API under /api plus a React SPA; routes stay thin, domain logic is pure"
+
+[[layer]]
+name = "api"
+paths = ["app/api/**"]
+may_import = ["usecase", "data", "service", "support", "model"]
+role = "HTTP only: parse the request, call services or db, shape the JSON"
+
+[[layer]]
+name = "usecase"
+paths = ["app/analysis.py", "app/services/catalog.py"]
+may_import = ["data", "service", "model"]
+role = "joins database and domain services"
+
+[[layer]]
+name = "data"
+paths = ["app/db.py", "app/database.py", "app/migrations/**"]
+may_import = ["service", "model"]
+role = "raw SQL repository, profile scoping, migrations"
+
+[[layer]]
+name = "service"
+paths = ["app/services/**"]
+may_import = ["model"]
+role = "pure domain logic: no Flask, no database"
+
+[[layer]]
+name = "support"
+paths = ["app/auth.py", "app/storage.py", "app/mail.py", "app/ads.py", "app/ratelimit.py", "app/config.py"]
+may_import = ["data", "model"]
+role = "login, storage, mail, ads, limits, configuration"
+
+[[layer]]
+name = "model"
+paths = ["app/models.py", "app/forms.py", "app/errors.py", "app/glossary.py"]
+may_import = []
+role = "dataclasses (source of truth for fields), form parsing, texts"
+
+[[layer]]
+name = "page"
+paths = ["frontend/src/pages/**"]
+may_import = ["component", "context", "lib"]
+role = "one screen per route"
+
+[[layer]]
+name = "component"
+paths = ["frontend/src/components/**"]
+may_import = ["context", "lib"]
+role = "reusable UI"
+
+[[layer]]
+name = "context"
+paths = ["frontend/src/context/**"]
+may_import = ["component", "lib"]
+role = "app-wide React state"
+
+[[layer]]
+name = "lib"
+paths = ["frontend/src/lib/**"]
+may_import = ["context"]
+role = "API client, types, formatting, hooks"

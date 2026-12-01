@@ -1,0 +1,43 @@
+[project]
+name = "lg-invoices-analyzer"
+languages = ["python", "shell", "html"]
+
+[commands]  # run from the project root; empty or missing = skipped. Wrap in docker/ssh here if needed.
+
+# format_check = ""  # no formatter configured
+# lint = "shellcheck $(git ls-files '*.sh')"  # shellcheck not installed
+typecheck = "npm --prefix frontend run typecheck"
+# env -u: generic variables exported by the developer's shell leak into app/config.py and break tests
+test = "env -u STORAGE_DRIVER -u STORAGE_PATH -u STORAGE_URL -u ADMIN_EMAIL uv run pytest -q && npm --prefix frontend test"
+test_one = "env -u STORAGE_DRIVER -u STORAGE_PATH -u STORAGE_URL -u ADMIN_EMAIL uv run pytest -q {files}"
+build = "npm --prefix frontend run build"
+
+[limits]  # used by ffcode lint; project overrides of the defaults
+max_function_lines = 50
+max_file_lines = 500
+max_params = 5
+max_line_length = 120
+dup_window = 10
+
+[commit]
+style = "imperative"  # conventional | imperative
+max_subject = 72
+
+# coverage = ""   # e.g. "pytest --cov=. --cov-report=xml"; then set [coverage] report
+[coverage]
+# report = "coverage.xml"  # Cobertura, Clover or lcov
+# min = 80  # minimum diff coverage in percent
+
+# [mutation]  # optional, slow: areas where a surviving mutant costs money or data
+# critical = ["services/payments/**"]
+# command = "mutmut run --paths-to-mutate {files}"
+
+[check]
+secrets = true
+base = "main"  # branch used for --changed
+
+ui = true  # run ffcode uilint in check (a11y, tokens, motion, i18n)
+
+[frontend]  # design context; empty = PRODUCT.md/DESIGN.md at the root if present, else .ffcode/product.md, design.md
+# product = ""
+# design = ""
